@@ -1,36 +1,138 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Smart Support AI
 
-## Getting Started
+Smart Support AI is a production-oriented customer support ticketing system built with Next.js App Router, Supabase, and Gemini AI. It captures inbound issues, triages them automatically, drafts a support reply, and gives teams a clean dashboard for reviewing and resolving tickets.
 
-First, run the development server:
+## Tech Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+| Layer | Technology |
+| --- | --- |
+| Framework | Next.js 16 (App Router) |
+| Language | TypeScript (strict mode) |
+| Styling | Tailwind CSS |
+| Database | Supabase Postgres |
+| AI | Google Gemini 1.5 Flash |
+| UI | shadcn-style component primitives |
+
+## Architecture
+
+```text
+┌───────────────┐      POST /api/tickets      ┌────────────────────┐
+│ Submit Form   │ ─────────────────────────▶ │ Next.js Route API  │
+└──────┬────────┘                             └─────────┬──────────┘
+       │                                                │
+       │                           insert/read/update   │
+       │                                                ▼
+       │                                         ┌──────────────┐
+       │                                         │ Supabase DB  │
+       │                                         └──────┬───────┘
+       │                                                │
+       │                               async analysis   │
+       ▼                                                ▼
+┌───────────────┐                               ┌─────────────────┐
+│ Dashboard UI  │ ◀──────────────────────────── │ Gemini 1.5 Flash│
+└───────────────┘                               └─────────────────┘
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Clone the repository.
+2. Create `.env.local` from `.env.example`.
+3. Paste the Supabase SQL below into the Supabase SQL editor.
+4. Start the app with `npm run dev`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+git clone <your-repo-url>
+cd Hyperface
+cp .env.example .env.local
+npm run dev
+```
 
-## Learn More
+## Supabase SQL
 
-To learn more about Next.js, take a look at the following resources:
+```sql
+create extension if not exists pgcrypto;
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+create table if not exists public.tickets (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  email text not null,
+  description text not null,
+  category text not null default 'PROCESSING',
+  ai_reply text,
+  confidence float,
+  status text not null default 'OPEN',
+  created_at timestamptz not null default now()
+);
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+alter table public.tickets enable row level security;
 
-## Deploy on Vercel
+create policy "Allow demo reads"
+on public.tickets
+for select
+using (true);
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+create policy "Allow demo inserts"
+on public.tickets
+for insert
+with check (true);
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+create policy "Allow demo updates"
+on public.tickets
+for update
+using (true)
+with check (true);
+```
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/tickets` | Fetch all tickets with optional `status` and `category` filters |
+| `POST` | `/api/tickets` | Create a new ticket and trigger async AI processing |
+| `GET` | `/api/tickets/[id]` | Fetch a single ticket by UUID |
+| `POST` | `/api/tickets/[id]/status` | Update ticket status to `OPEN` or `RESOLVED` |
+| `POST` | `/api/tickets/[id]/reply` | Update the saved AI reply |
+
+## Folder Structure
+
+```text
+app/
+  api/
+    tickets/
+      [id]/
+        reply/
+        status/
+  submit/
+  tickets/
+components/
+  ui/
+lib/
+```
+
+## Environment Variables
+
+| Variable | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous public key |
+| `GEMINI_API_KEY` | Server-side Gemini API key |
+
+## Deployment
+
+### Vercel
+
+1. Import the repository into Vercel.
+2. Add the environment variables from `.env.example`.
+3. Deploy with the default Next.js build command.
+
+### Supabase
+
+1. Create a new Supabase project.
+2. Run the SQL in the previous section.
+3. Copy the project URL and anon key into Vercel and local `.env.local`.
+
+## Design Decisions
+
+1. The dashboard uses server-rendered data with client-side URL filters so the first paint is fast and direct-linkable.
+2. AI categorization runs asynchronously after ticket creation so form submission stays responsive and feels production-ready.
+3. The UI leans on typography, spacing, and restrained surfaces instead of heavy gradients so the product feels intentional and operational.
